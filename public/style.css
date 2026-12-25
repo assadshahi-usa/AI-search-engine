@@ -31,7 +31,7 @@ body {
 }
 .home { background: var(--black); color: #f1f3f2; }
 
-button, textarea { font: inherit; color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--green); outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -111,7 +111,7 @@ form { position: relative; z-index: 1; width: var(--stage); margin: -224px auto 
 .home .box { width: calc(var(--stage) - var(--cards) * 0.78); padding-right: calc(var(--cards) * 0.26); }
 .box:focus-within { box-shadow: 0 0 0 3px var(--green), 0 8px 30px #00000038; }
 .glass { flex: none; width: 28px; height: 52px; color: var(--red); }
-textarea {
+:is(textarea, #password) {
   flex: 1;
   min-height: 52px;
   max-height: 200px;
@@ -122,8 +122,9 @@ textarea {
   outline: 0;
   line-height: 1.6;
 }
-textarea::placeholder { color: var(--muted); opacity: 1; }
-#submit {
+:is(textarea, #password)::placeholder { color: var(--muted); opacity: 1; }
+.box button {
+  flex: none;
   min-height: 52px;
   padding: 0 24px;
   border: 0;
@@ -132,7 +133,7 @@ textarea::placeholder { color: var(--muted); opacity: 1; }
   color: #fff;
   font-weight: 600;
 }
-#submit:hover { background: var(--link); }
+.box button:hover { background: var(--link); }
 
 fieldset { border: 0; margin: 150px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
 legend { float: left; padding: 0; margin-right: 6px; color: #bcc2c0; }
@@ -142,6 +143,9 @@ fieldset span { display: flex; align-items: center; min-height: 44px; padding: 0
 fieldset input:hover + span { border-color: #5fd39b; }
 fieldset input:checked + span { background: #fff; border-color: #fff; color: var(--ink); }
 fieldset input:focus-visible + span { outline: 3px solid var(--green); outline-offset: 2px; }
+
+.note { margin: 158px 0 0; text-align: center; }
+.note.error { color: #ff8f86; }
 
 /* While reading results, the page fades to black behind the search bar */
 body:not(.home) form { position: sticky; bottom: 16px; width: min(800px, 100% - 2 * var(--gutter)); margin: auto auto 16px; }
@@ -248,8 +252,8 @@ blockquote { margin: 14px 0; padding-left: 16px; border-left: 2px solid var(--li
   .waves { inset: 30px 0 auto; height: 280px; }
   form { margin-top: -130px; }
   .box, .home .box { width: 100%; padding: 8px 8px 8px 18px; gap: 8px; }
-  #submit { padding: 0 18px; }
-  fieldset { margin-top: 40px; }
+  .box button { padding: 0 18px; }
+  fieldset, .note { margin-top: 40px; }
   legend { float: none; width: 100%; margin: 0 0 8px; text-align: center; }
 }
 @media (prefers-reduced-motion: reduce) {

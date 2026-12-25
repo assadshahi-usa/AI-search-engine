@@ -21,8 +21,54 @@ const showAll = saved.querySelector("#show-all");
 
 const SAVED_SHOWN = 5;
 
+const login = document.querySelector("#login");
+const examples = document.querySelector("#examples");
+
+let hosted = false; // the published site keeps searches in this browser, not on the server
+let current = null; // the open search, on the published site
 let conversationId = null;
 let running = null; // AbortController while an answer is streaming
+
+/** Saved searches in this browser, for the published site. Newest first. */
+const browserSearches = {
+  all() {
+    try {
+      return JSON.parse(localStorage.getItem("searches")) ?? [];
+    } catch {
+      return [];
+    }
+  },
+  write(list) {
+    // Browsers limit how much a site can store, so drop the oldest searches if it's full.
+    for (let keep = list.length; keep >= 0; keep = keep > 1 ? Math.floor(keep / 2) : keep - 1) {
+      try {
+        return localStorage.setItem("searches", JSON.stringify(list.slice(0, keep)));
+      } catch {}
+    }
+  },
+  save(search) {
+    this.write([search, ...this.all().filter(({ id }) => id !== search.id)]);
+  },
+  remove(id) {
+    this.write(this.all().filter((search) => search.id !== id));
+  },
+};
+
+async function loadSearch(id) {
+  if (hosted) {
+    const search = browserSearches.all().find((item) => item.id === id);
+    if (!search) throw new Error("That search is no longer saved.");
+    return search;
+  }
+  const response = await fetch(`/api/searches/${encodeURIComponent(id)}`);
+  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? "Could not open that search.");
+  return response.json();
+}
+
+async function removeSearch(id) {
+  if (hosted) browserSearches.remove(id);
+  else await fetch(`/api/searches/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+}
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -262,6 +308,8 @@ async function ask(question) {
   const entry = createEntry(question);
   entry.article.scrollIntoView();
   let settled = false;
+  const search = current ?? { id: crypto.randomUUID?.(), title: question, messages: [], turns: [] };
+  const events = [];
 
   try {
     const response = await fetch("/api/search", {
@@ -271,10 +319,19 @@ async function ask(question) {
         question,
         conversationId,
         projectType: new FormData(form).get("projectType"),
+        ...(hosted && { history: search.messages.slice(-6) }),
       }),
       signal: controller.signal,
     });
 
+    if (response.status === 401) {
+      // The sign-in ran out: go back to the password box and keep the question.
+      settled = true;
+      setRunning(null);
+      goHome();
+      input.value = question;
+      return;
+    }
     if (!response.ok) {
       const { error } = await response.json().catch(() => ({}));
       entry.message(error ?? "The server returned an error.", true);
@@ -286,7 +343,20 @@ async function ask(question) {
       // "New search" may have replaced the page while events were still arriving.
       if (controller.signal.aborted) break;
       applyEvent(entry, event);
-      if (event.type === "done") setConversation(event.conversationId);
+      if (event.type === "done" && hosted) {
+        search.messages.push(...event.messages);
+        search.turns.push({ question, events });
+        search.updated = Date.now();
+        current = search;
+        browserSearches.save(search);
+        setConversation(search.id);
+      } else if (event.type === "done") {
+        setConversation(event.conversationId);
+      } else if (event.type === "text" && events.at(-1)?.type === "text") {
+        events.at(-1).text += event.text;
+      } else {
+        events.push({ ...event });
+      }
       if (event.type === "done" || event.type === "error") settled = true;
     }
     if (!settled && !controller.signal.aborted) {
@@ -331,7 +401,7 @@ input.addEventListener("keydown", (event) => {
   }
 });
 
-document.querySelector("#examples").addEventListener("click", (event) => {
+examples.addEventListener("click", (event) => {
   const button = event.target.closest("button");
   if (!button || running) return;
   form.elements.projectType.value = button.dataset.type;
@@ -345,12 +415,11 @@ results.addEventListener("click", (event) => {
 
 /** Show a saved search again, ready for more follow-ups. */
 async function openSaved(id) {
-  const response = await fetch(`/api/searches/${encodeURIComponent(id)}`);
-  if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? "Could not open that search.");
-  const { turns } = await response.json();
+  const search = await loadSearch(id);
+  current = hosted ? search : null;
   results.replaceChildren();
   showResults();
-  for (const turn of turns) {
+  for (const turn of search.turns) {
     const entry = createEntry(turn.question);
     for (const event of turn.events) applyEvent(entry, event);
     entry.finish();
@@ -361,12 +430,16 @@ async function openSaved(id) {
 
 /** Update the home page: saved searches, and a reminder if the key is missing. */
 async function refreshHome() {
-  const [status, searches] = await Promise.all(
-    ["/api/status", "/api/searches"].map((url) =>
-      fetch(url).then((response) => (response.ok ? response.json() : null), () => null),
-    ),
-  );
-  setup.querySelector(".key").hidden = !status || status.ready;
+  const getJson = (url) => fetch(url).then((response) => (response.ok ? response.json() : null), () => null);
+  const status = await getJson("/api/status");
+  hosted = Boolean(status?.hosted);
+  const locked = hosted && !status.signedIn;
+  login.hidden = !locked;
+  form.hidden = locked;
+  examples.hidden = locked;
+  const searches = locked ? [] : hosted ? browserSearches.all() : await getJson("/api/searches");
+  setup.querySelector(".key").hidden = !status || status.ready || hosted;
+  setup.querySelector(".owner").hidden = !hosted || status.ready;
   setup.querySelector(".restart").hidden = Boolean(status);
   setup.hidden = Boolean(status?.ready);
 
@@ -388,7 +461,7 @@ async function refreshHome() {
           remove.setAttribute("aria-label", `Really delete ${title}?`);
           return;
         }
-        await fetch(`/api/searches/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+        await removeSearch(id);
         refreshHome();
       });
       remove.addEventListener("blur", () => {
@@ -414,8 +487,9 @@ showAll.addEventListener("click", () => {
   limitSaved(false);
 });
 
-newSearch.addEventListener("click", () => {
+function goHome() {
   running?.abort();
+  current = null;
   setConversation(null);
   results.replaceChildren();
   document.body.classList.add("home");
@@ -423,6 +497,31 @@ newSearch.addEventListener("click", () => {
   input.placeholder = HOME_PLACEHOLDER;
   input.focus();
   refreshHome();
+}
+
+newSearch.addEventListener("click", goHome);
+
+login.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const note = login.querySelector(".note");
+  const button = login.querySelector("button");
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: login.elements.password.value }),
+    });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error ?? "Could not sign in. Try again.");
+    login.reset();
+    await start();
+    input.focus();
+  } catch (error) {
+    note.textContent = error instanceof TypeError ? "Could not reach the site. Check your connection." : error.message;
+    note.classList.add("error");
+  } finally {
+    button.disabled = false;
+  }
 });
 
 // Coming back from Notepad after saving the key should clear the reminder.
@@ -430,5 +529,11 @@ window.addEventListener("focus", () => {
   if (!setup.hidden) refreshHome();
 });
 
-refreshHome();
-if (location.hash.length > 1) openSaved(location.hash.slice(1)).catch(() => setConversation(null));
+/** Load the home page, then reopen the search named in the address, if any. */
+async function start() {
+  await refreshHome();
+  if (login.hidden && location.hash.length > 1) {
+    await openSaved(location.hash.slice(1)).catch(() => setConversation(null));
+  }
+}
+start();

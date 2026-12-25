@@ -6,8 +6,14 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import Groq from "groq-sdk";
 import { createStore } from "./store.js";
+import { createAccess } from "./access.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+
+// On Vercel the site is public: searching needs a password, and searches are saved in
+// each visitor's browser instead of on the server.
+const HOSTED = Boolean(process.env.VERCEL);
+const access = HOSTED ? createAccess(process.env.SITE_PASSWORD) : null;
 
 const PORT = Number(process.env.PORT) || 3000;
 // Groq's built-in web search only works with its openai/gpt-oss models.
@@ -66,7 +72,9 @@ function getClient() {
 
 function describeError(error) {
   if (error instanceof Groq.AuthenticationError) {
-    return "Your Groq API key was not accepted. Check GROQ_API_KEY in your .env file, save it, and try again.";
+    return HOSTED
+      ? "Groq did not accept this site's API key. The site owner needs to update GROQ_API_KEY in Vercel."
+      : "Your Groq API key was not accepted. Check GROQ_API_KEY in your .env file, save it, and try again.";
   }
   if (error instanceof Groq.RateLimitError) {
     const seconds = Math.ceil(Number(error.headers?.get?.("retry-after")));
@@ -281,9 +289,9 @@ async function answerOnce(history, question, send, signal, mustSearch) {
 const app = express();
 app.disable("x-powered-by");
 
-// This server spends your API credits, so only accept requests addressed to this computer.
+// This server spends your API credits, so the local copy only accepts requests addressed to this computer.
 app.use((req, res, next) => {
-  if (!["localhost", "127.0.0.1"].includes(req.hostname)) {
+  if (!HOSTED && !["localhost", "127.0.0.1"].includes(req.hostname)) {
     return res.status(403).send("Forbidden");
   }
   res.set(
@@ -294,14 +302,21 @@ app.use((req, res, next) => {
 });
 
 app.use(express.static(path.join(here, "public")));
-app.get("/vendor/marked.js", (_req, res) =>
-  res.sendFile("marked.esm.js", { root: path.join(here, "node_modules/marked/lib") }),
-);
-app.get("/vendor/dompurify.js", (_req, res) =>
-  res.sendFile("purify.es.mjs", { root: path.join(here, "node_modules/dompurify/dist") }),
-);
 
-app.get("/api/status", (_req, res) => res.json({ ready: Boolean(getApiKey()) }));
+app.get("/api/status", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.json({
+    ready: Boolean(getApiKey()) && (!HOSTED || access.configured),
+    hosted: HOSTED,
+    signedIn: !HOSTED || access.isSignedIn(req),
+  });
+});
+
+if (HOSTED) {
+  app.post("/api/login", express.json({ limit: "4kb" }), access.signIn);
+  app.use("/api", access.require);
+  app.use("/api/searches", (_req, res) => res.status(404).json({ error: "Searches are saved in your browser." }));
+}
 
 app.get("/api/searches", async (_req, res) => res.json(await store.list()));
 
@@ -316,9 +331,19 @@ app.delete("/api/searches/:id", async (req, res) => {
   res.status(204).end();
 });
 
+/** Earlier messages sent by the browser on the hosted site: question, answer, question, answer... */
+function validHistory(history) {
+  return (
+    Array.isArray(history) &&
+    history.length % 2 === 0 &&
+    history.length <= 20 &&
+    history.every((m, i) => m?.role === (i % 2 ? "assistant" : "user") && typeof m.content === "string")
+  );
+}
+
 // Requiring JSON also stops other websites from posting here without permission.
-app.post("/api/search", express.json({ limit: "64kb" }), async (req, res) => {
-  const { question, projectType, conversationId } = req.body ?? {};
+app.post("/api/search", express.json({ limit: HOSTED ? "512kb" : "64kb" }), async (req, res) => {
+  const { question, projectType, conversationId, history = [] } = req.body ?? {};
 
   if (typeof question !== "string" || !question.trim()) {
     return res.status(400).json({ error: "Type a question first." });
@@ -327,19 +352,30 @@ app.post("/api/search", express.json({ limit: "64kb" }), async (req, res) => {
     return res.status(400).json({ error: `Keep questions under ${MAX_QUESTION_LENGTH} characters.` });
   }
   if (!getApiKey()) {
-    return res.status(503).json({ error: "Add your Groq API key to the .env file, save it, and try again (see README.md)." });
+    return res.status(503).json({
+      error: HOSTED
+        ? "This site isn't set up yet. The site owner needs to add GROQ_API_KEY in Vercel."
+        : "Add your Groq API key to the .env file, save it, and try again (see README.md).",
+    });
+  }
+  if (HOSTED && !validHistory(history)) {
+    return res.status(400).json({ error: "The server could not read that request." });
   }
 
-  const search = conversationId
+  const search = HOSTED
+    ? { messages: history.map(({ role, content }) => ({ role, content })) }
+    : conversationId
     ? await store.load(String(conversationId))
     : { id: randomUUID(), title: question.trim().slice(0, 200), messages: [], turns: [] };
   if (!search) {
     return res.status(404).json({ error: "This search is no longer saved. Start a new one." });
   }
-  if (busy.has(search.id)) {
-    return res.status(409).json({ error: "Still working on your last question." });
+  if (!HOSTED) {
+    if (busy.has(search.id)) {
+      return res.status(409).json({ error: "Still working on your last question." });
+    }
+    busy.add(search.id);
   }
-  busy.add(search.id);
 
   const abort = new AbortController();
   res.on("close", () => abort.abort());
@@ -359,7 +395,9 @@ app.post("/api/search", express.json({ limit: "64kb" }), async (req, res) => {
 
   try {
     const messages = await answer(search.messages, prompt, send, abort.signal);
-    if (messages) {
+    if (messages && HOSTED) {
+      send({ type: "done", messages: messages.slice(-2) });
+    } else if (messages) {
       search.messages = messages;
       search.turns.push({ question: question.trim(), events });
       search.updated = Date.now();
@@ -384,14 +422,18 @@ app.use((error, _req, res, _next) => {
   });
 });
 
-const server = app.listen(PORT, "127.0.0.1", (error) => {
-  if (error) {
-    console.error(
-      error.code === "EADDRINUSE"
-        ? `Port ${PORT} is already in use. Set a different PORT in .env.`
-        : error,
-    );
-    process.exit(1);
-  }
-  console.log(`AI search engine running at http://localhost:${server.address().port}  (model: ${MODEL})`);
-});
+if (!HOSTED) {
+  const server = app.listen(PORT, "127.0.0.1", (error) => {
+    if (error) {
+      console.error(
+        error.code === "EADDRINUSE"
+          ? `Port ${PORT} is already in use. Set a different PORT in .env.`
+          : error,
+      );
+      process.exit(1);
+    }
+    console.log(`AI search engine running at http://localhost:${server.address().port}  (model: ${MODEL})`);
+  });
+}
+
+export default app; // Vercel runs this
