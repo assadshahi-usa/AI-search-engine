@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Build search</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body class="home">
+  <header>
+    <div class="intro">
+      <h1>AI Search<span> for<br>Building Websites<br>and Apps</span></h1>
+      <p>Clear plans · Code to copy · Linked sources</p>
+    </div>
+    <button id="new-search" type="button" hidden>New search</button>
+
+    <div class="art" aria-hidden="true">
+      <!-- Streams of light that flow behind the search bar -->
+      <svg class="waves" viewBox="0 0 1200 320" preserveAspectRatio="none" fill="none">
+        <defs>
+          <linearGradient id="silver" x1="0" x2="1">
+            <stop offset="0" stop-color="#fff" stop-opacity=".2"/>
+            <stop offset=".4" stop-color="#fff"/>
+            <stop offset="1" stop-color="#fff" stop-opacity=".7"/>
+          </linearGradient>
+          <linearGradient id="red" x1="0" x2="1">
+            <stop offset=".35" stop-color="#d3312b" stop-opacity="0"/>
+            <stop offset="1" stop-color="#d3312b"/>
+          </linearGradient>
+          <linearGradient id="green" x1="0" x2="1">
+            <stop offset="0" stop-color="#1f9d63"/>
+            <stop offset=".6" stop-color="#1f9d63" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <g stroke="url(#silver)">
+          <path d="M0 175C200 160 330 290 560 262S900 60 1200 50" stroke-width="2.5"/>
+          <path d="M0 190C210 185 340 305 580 268S920 90 1200 78" stroke-width="1.5" opacity=".8"/>
+          <path d="M0 160C190 135 320 270 545 250S880 30 1200 22" stroke-width="1.5" opacity=".7"/>
+          <path d="M0 215C230 220 360 312 610 276S940 130 1200 118" stroke-width="1" opacity=".6"/>
+        </g>
+        <path d="M0 183C205 172 335 298 570 265S910 75 1200 64" stroke="url(#red)" stroke-width="2"/>
+        <path d="M0 202C220 202 350 308 595 272S930 110 1200 98" stroke="url(#green)" stroke-width="2"/>
+      </svg>
+
+      <!-- Floating result cards: notes, a picture, a contact and a map -->
+      <svg class="cards" viewBox="0 0 292 311" fill="none" stroke-linecap="round">
+        <defs>
+          <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#eef1f0"/><stop offset="1" stop-color="#b9c4c0"/>
+          </linearGradient>
+          <clipPath id="photo"><rect x="77" y="28" width="142" height="54" rx="3"/></clipPath>
+          <clipPath id="map"><rect x="119" y="129" width="160" height="52" rx="3"/></clipPath>
+        </defs>
+        <g transform="rotate(2 65 114)">
+          <rect x="20" y="58" width="90" height="112" rx="7" fill="#e9eceb"/>
+          <rect x="30" y="67" width="22" height="20" rx="4" fill="#fff"/>
+          <circle cx="40" cy="76" r="4" stroke="#d3312b" stroke-width="2"/><path d="m43 79 4 4" stroke="#d3312b" stroke-width="2"/>
+          <path d="M31 98h60M31 107h60M31 116h60M31 125h60M31 134h60" stroke="#b3b9b7" stroke-width="2.5"/>
+          <rect x="30" y="150" width="32" height="9" rx="2" fill="#1f9d63"/>
+        </g>
+        <g transform="rotate(-2 148 68)">
+          <rect x="68" y="2" width="160" height="134" rx="7" fill="#fff"/>
+          <path d="M80 15h26" stroke="#4b5256" stroke-width="6"/><path d="M200 15h16" stroke="#d6dad9" stroke-width="3"/>
+          <g clip-path="url(#photo)">
+            <path d="M77 28h142v54H77z" fill="url(#sky)"/>
+            <path d="m77 72 26-18 20 14 22 8 34-26 14 8 26-18v42H77z" fill="#6f7a77"/>
+            <path d="m145 76 34-26 9 12 31-22v42h-74z" fill="#2f3836"/>
+            <path d="M77 76h142v6H77z" fill="#2f7a58"/>
+          </g>
+          <path d="M80 95h84M80 105h108M80 114h62" stroke="#ced3d1" stroke-width="4"/>
+          <rect x="78" y="122" width="28" height="7" rx="3" fill="#4b5256"/>
+        </g>
+        <g transform="rotate(2 85 261)">
+          <rect y="213" width="170" height="96" rx="7" fill="#f4f6f5"/>
+          <rect x="12" y="226" width="22" height="20" rx="4" fill="#d3312b"/><path d="m18 236 4 4 7-8" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/>
+          <path d="M44 230h100M44 240h84M14 258h70" stroke="#c3c9c7" stroke-width="4"/>
+          <circle cx="23" cy="284" r="11" fill="#c3c9c7"/><path d="M44 278h54" stroke="#4b5256" stroke-width="5"/><path d="M44 289h98" stroke="#d6dad9" stroke-width="3"/>
+        </g>
+        <g transform="rotate(1 200 190)">
+          <rect x="108" y="115" width="183" height="150" rx="8" fill="#fff"/>
+          <g clip-path="url(#map)">
+            <path d="M119 129h160v52H119z" fill="#e6ebe9"/>
+            <path d="M119 160c30-4 36 12 62 9s22-20 46-18 30 16 52 14v16H119z" fill="#a9d3bf"/>
+            <path d="M119 143h160M150 129v52M196 129v52M242 129v52" stroke="#fff" stroke-width="2.5"/>
+            <path d="M126 174c30 0 40-28 66-24s34 8 48-10" stroke="#4b5256" stroke-width="2" stroke-dasharray="4 4"/>
+            <circle cx="241" cy="139" r="5" fill="#d3312b"/>
+          </g>
+          <path d="M121 194h118" stroke="#4b5256" stroke-width="5"/><path d="M121 205h134M121 214h92" stroke="#d6dad9" stroke-width="4"/>
+          <circle cx="131" cy="242" r="11" fill="#1f9d63"/><path d="M152 236h44" stroke="#4b5256" stroke-width="5"/><path d="M152 247h66" stroke="#d6dad9" stroke-width="4"/>
+        </g>
+      </svg>
+    </div>
+  </header>
+
+  <main id="results" aria-live="polite" aria-busy="false"></main>
+
+  <form id="search">
+    <div class="box">
+      <svg class="glass" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="M15.5 15.5 21 21"/></svg>
+      <label class="sr" for="question">Your question</label>
+      <textarea id="question" name="question" rows="1" maxlength="4000" placeholder="Ask how to build it" required autofocus></textarea>
+      <button id="submit" type="submit">Search</button>
+    </div>
+    <fieldset>
+      <legend>I'm building</legend>
+      <label><input type="radio" name="projectType" value="" checked><span>Anything</span></label>
+      <label><input type="radio" name="projectType" value="website"><span>Website</span></label>
+      <label><input type="radio" name="projectType" value="mobile"><span>Mobile app</span></label>
+      <label><input type="radio" name="projectType" value="webapp"><span>Web app</span></label>
+    </fieldset>
+  </form>
+
+  <section id="setup" aria-live="polite" hidden>
+    <div class="key" hidden>
+      <h2>One step left: connect Groq</h2>
+      <ol>
+        <li>Create a free account and an API key at <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">console.groq.com/keys</a>.</li>
+        <li>Double-click <strong>Add Groq key</strong> in this project's folder.</li>
+        <li>Paste the key, press Enter, and come back here when it says it's saved.</li>
+      </ol>
+    </div>
+    <p class="restart" hidden>This copy of the app is stopped or out of date. Restart it, then refresh this page.</p>
+  </section>
+
+  <section id="saved" aria-label="Saved searches" hidden>
+    <h2>Your searches</h2>
+    <ul></ul>
+    <button id="show-all" type="button">Show all</button>
+  </section>
+
+  <section id="examples" aria-label="Example searches">
+    <h2>Try one of these</h2>
+    <ul>
+      <li><button type="button" data-type="website">Build a small business website and put it online for free</button></li>
+      <li><button type="button" data-type="mobile">Which tools should a beginner use to make an iPhone and Android app?</button></li>
+      <li><button type="button" data-type="webapp">Add user sign-up and login to my web app safely</button></li>
+      <li><button type="button" data-type="webapp">Make a to-do app that saves tasks to a database</button></li>
+    </ul>
+  </section>
+</body>
+</html>
